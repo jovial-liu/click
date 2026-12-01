@@ -3403,8 +3403,11 @@ class Option(Parameter):
 
     def get_error_hint(self, ctx: Context | None) -> str:
         result = super().get_error_hint(ctx)
-        if self.show_envvar and self.envvar:
-            envvars = [self.envvar] if isinstance(self.envvar, str) else self.envvar
+        envvar = self.envvar
+        if self.show_envvar and not envvar and ctx is not None:
+            envvar = self._auto_envvar_name(ctx)
+        if self.show_envvar and envvar:
+            envvars = [envvar] if isinstance(envvar, str) else envvar
             # An environment variable is allowed to feature a space or a comma on all
             # platforms, hence the quotes around each.
             var_str = ", ".join(f"'{var}'" for var in envvars)
@@ -3602,12 +3605,8 @@ class Option(Parameter):
         if self.show_envvar:
             envvar = self.envvar
 
-            if not envvar and (
-                self.allow_from_autoenv
-                and ctx.auto_envvar_prefix is not None
-                and self.name
-            ):
-                envvar = f"{ctx.auto_envvar_prefix}_{self.name.upper()}"
+            if not envvar:
+                envvar = self._auto_envvar_name(ctx)
 
             if envvar:
                 if isinstance(envvar, str):
@@ -3743,13 +3742,12 @@ class Option(Parameter):
         if rv is not None:
             return rv
 
+        envvar = self._auto_envvar_name(ctx)
+        return (os.environ.get(envvar) or None) if envvar is not None else None
+
+    def _auto_envvar_name(self, ctx: Context) -> str | None:
         if self.allow_from_autoenv and ctx.auto_envvar_prefix is not None and self.name:
-            envvar = f"{ctx.auto_envvar_prefix}_{self.name.upper()}"
-            rv = os.environ.get(envvar)
-
-            if rv:
-                return rv
-
+            return f"{ctx.auto_envvar_prefix}_{self.name.upper()}"
         return None
 
     def value_from_envvar(self, ctx: Context) -> t.Any:

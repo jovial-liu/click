@@ -1199,6 +1199,40 @@ def test_missing_envvar_sequence(runner, envvar, expected):
     assert f"Error: Missing option {expected}." in result.output
 
 
+@pytest.mark.parametrize(
+    ("show_envvar", "allow_from_autoenv", "envvar", "expected_hint"),
+    [
+        (True, True, None, " (env var: 'MYAPP_PORT_NUMBER')"),
+        (True, False, None, ""),
+        (False, True, None, ""),
+        (True, True, "EXPLICIT_PORT", " (env var: 'EXPLICIT_PORT')"),
+    ],
+)
+def test_auto_envvar_error_hint(
+    runner, show_envvar, allow_from_autoenv, envvar, expected_hint
+):
+    @click.command(context_settings={"auto_envvar_prefix": "MYAPP"})
+    @click.option(
+        "--port-number",
+        type=int,
+        required=True,
+        show_envvar=show_envvar,
+        allow_from_autoenv=allow_from_autoenv,
+        envvar=envvar,
+    )
+    def cli(port_number):
+        pass
+
+    env = {"MYAPP_PORT_NUMBER": None, "EXPLICIT_PORT": None}
+    missing = runner.invoke(cli, env=env)
+    assert missing.exit_code == 2
+    assert f"Error: Missing option '--port-number'{expected_hint}." in missing.output
+
+    invalid = runner.invoke(cli, ["--port-number", "invalid"], env=env)
+    assert invalid.exit_code == 2
+    assert f"Error: Invalid value for '--port-number'{expected_hint}:" in invalid.output
+
+
 def test_case_insensitive_choice(runner):
     @click.command()
     @click.option("--foo", type=click.Choice(["Orange", "Apple"], case_sensitive=False))
